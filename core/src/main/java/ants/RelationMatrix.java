@@ -40,14 +40,17 @@ public final class RelationMatrix {
 
     public static void main(String[] args) throws IOException {
         if (args.length != 1) {
-            throw new IllegalArgumentException("Usage: RelationMatrix <results/inputresult.txt>");
+            throw new IllegalArgumentException("Usage: RelationMatrix <results/input_method_results.txt>");
         }
-        Path input = Path.of(args[0]);
+        System.out.println(generate(Path.of(args[0])));
+    }
+
+    static Path generate(Path input) throws IOException {
         String name = input.getFileName().toString();
         if (!name.endsWith(".txt")) {
             throw new IllegalArgumentException("Expected a Cluster / Relation .txt result file: " + input);
         }
-        Path output = input.resolveSibling(name.substring(0, name.length() - 4) + "-matrix.html");
+        Path output = input.resolveSibling(name.substring(0, name.length() - 4) + ".html");
         String data = readData(input);
         try (InputStream template = RelationMatrix.class.getResourceAsStream(TEMPLATE)) {
             if (template == null) {
@@ -56,7 +59,7 @@ public final class RelationMatrix {
             String html = new String(template.readAllBytes(), StandardCharsets.UTF_8);
             Files.writeString(output, html.replace(DATA_MARKER, data));
         }
-        System.out.println(output.toAbsolutePath());
+        return output.toAbsolutePath();
     }
 
     private static String readData(Path input) throws IOException {
@@ -84,6 +87,9 @@ public final class RelationMatrix {
             }
             try (CSVParser parser = CSV.parse(reader)) {
                 for (CSVRecord record : parser) {
+                    if (record.size() == 1 && record.get(0).equals(RunStatistics.HEADER)) {
+                        break;
+                    }
                     readRelation(input, record, clusterIds, tags);
                 }
             }

@@ -10,9 +10,9 @@
     --text: #182927;
     --muted: #526762;
     --border: #dbe5df;
-    --include: #087963;
-    --exclude: #ae4525;
-    --empty: #edf1f0;
+    --include: #2563eb;
+    --exclude: #f2a7ad;
+    --empty: #edf0f4;
     font: 15px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
@@ -50,8 +50,8 @@
   thead th { text-align: center; }
   tbody th { position: sticky; left: 0; background: white; }
   td { min-width: 56px; padding: 2px; border-radius: 3px; background: var(--empty); color: var(--muted); text-align: center; font-weight: 700; }
-  td.yes { background: #d6eee6; color: #05604e; }
-  td.no { background: #f8e3d9; color: #893719; }
+  td.yes { background: #dceafe; color: #1849a9; }
+  td.no { background: #fce1e3; color: #982b39; }
   td:hover { outline: 2px solid #233d38; outline-offset: -2px; }
   [hidden] { display: none !important; }
   @media (max-width: 590px) {
@@ -214,7 +214,10 @@
     canvas.width = Math.round(canvas.clientWidth * scale);
     canvas.height = Math.round(canvas.clientHeight * scale);
     const width = canvas.width / colBins, height = canvas.height / rowBins;
-    context.fillStyle = "#edf1f0";
+    const palette = getComputedStyle(document.documentElement);
+    const includeColor = palette.getPropertyValue("--include").trim();
+    const excludeColor = palette.getPropertyValue("--exclude").trim();
+    context.fillStyle = palette.getPropertyValue("--empty").trim();
     context.fillRect(0, 0, canvas.width, canvas.height);
     for (let y = 0; y < rowBins; y++) {
       for (let x = 0; x < colBins; x++) {
@@ -223,16 +226,19 @@
         const capacity = (r1 - r0) * (c1 - c0);
         const gap = width >= 9 && height >= 9 ? 1 : 0;
         const split = yes && no ? Math.round(width * yes / (yes + no)) : yes ? width : 0;
-        const intensity = (count) => .19 + .81 * Math.log1p(count) / Math.log1p(capacity);
+        const intensity = (count) => .38 + .62 * Math.log1p(count) / Math.log1p(capacity);
         if (yes) {
-          context.fillStyle = "rgba(8,121,99," + intensity(yes) + ")";
+          context.fillStyle = includeColor;
+          context.globalAlpha = intensity(yes);
           context.fillRect(x * width + gap, y * height + gap, Math.max(1, split - 2 * gap), height - 2 * gap);
         }
         if (no) {
-          context.fillStyle = "rgba(174,69,37," + intensity(no) + ")";
+          context.fillStyle = excludeColor;
+          context.globalAlpha = intensity(no);
           context.fillRect(x * width + split + gap, y * height + gap,
             Math.max(1, width - split - 2 * gap), height - 2 * gap);
         }
+        context.globalAlpha = 1;
         if (gap && !yes && !no) {
           context.strokeStyle = "#fff";
           context.strokeRect(x * width, y * height, width, height);

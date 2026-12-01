@@ -8,3 +8,7 @@ Relation:
 C1 -> C2, +, 1000, monitoring,1,2
 C3 -> C4, +, 1001, remote-workstation,1,2
 C1 -> C2, -, 1002, remote-workstation,1,2
+
+Statistics:
+Elapsed time: 247.138 ms
+Peak JVM heap used (sampled every 10 ms): 16.00 MiB

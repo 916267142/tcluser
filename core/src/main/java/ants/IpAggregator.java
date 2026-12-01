@@ -19,7 +19,7 @@ final class IpAggregator {
     private static final long MAX_EXTRA_CANDIDATE_CELLS = 60_000;
 
     enum Algorithm {
-        WEIGHTED, BICLIQUE
+        WEIGHTED, BICLIQUE, HIERARCHICAL
     }
 
     record Rectangle(List<String> sources, List<String> destinations) {

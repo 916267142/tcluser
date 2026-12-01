@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IP 连接矩阵</title>
+<style>
+  :root {
+    color-scheme: light;
+    --text: #182927;
+    --muted: #526762;
+    --border: #dbe5df;
+    --include: #087963;
+    --exclude: #ae4525;
+    --empty: #edf1f0;
+    font: 15px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f7f4; color: var(--text); }
+  main { width: min(1200px, 100% - 40px); margin: 38px auto 56px; }
+  header { margin-bottom: 22px; }
+  h1, h2, p { margin: 0; }
+  h1 { margin-bottom: 5px; font-size: clamp(1.7rem, 4vw, 2.35rem); letter-spacing: -.02em; }
+  h2 { font-size: 1.12rem; }
+  header p, .muted { color: var(--muted); }
+  .card { background: white; border: 1px solid var(--border); border-radius: 13px; padding: 20px; margin-bottom: 16px; }
+  .filters { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(220px, 2fr); gap: 14px; }
+  label { display: grid; gap: 4px; font-weight: 600; min-width: 0; }
+  input, select, button { border: 1px solid #aebfba; border-radius: 7px; background: white; color: var(--text); font: inherit; }
+  input, select { width: 100%; min-width: 0; padding: 7px 10px; }
+  button { padding: 4px 9px; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 2px solid var(--include); outline-offset: 2px; }
+  .heading, .controls, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  .heading { justify-content: space-between; margin-bottom: 14px; }
+  .legend { font-size: .9rem; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 11px; height: 11px; border-radius: 2px; display: inline-block; }
+  .layout { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 6px 8px; }
+  .axis { color: var(--muted); text-align: center; font-size: .88rem; }
+  .axis-y { writing-mode: vertical-rl; transform: rotate(180deg); justify-self: center; }
+  .axis-x { grid-column: 2; }
+  canvas { display: block; width: 100%; height: clamp(225px, 39vw, 410px); border: 1px solid var(--border); border-radius: 5px; cursor: crosshair; }
+  .status { margin-top: 10px; min-height: 1.6em; overflow-wrap: anywhere; }
+  .controls { margin-bottom: 12px; font-size: .9rem; }
+  .controls span { display: inline-flex; align-items: center; gap: 5px; }
+  .scroll { overflow: auto; }
+  table { border-collapse: separate; border-spacing: 2px; font-size: .82rem; white-space: nowrap; }
+  th { font-weight: 550; text-align: right; padding: 3px 7px; }
+  thead th { text-align: center; }
+  tbody th { position: sticky; left: 0; background: white; }
+  td { min-width: 56px; padding: 2px; border-radius: 3px; background: var(--empty); color: var(--muted); text-align: center; font-weight: 700; }
+  td.yes { background: #d6eee6; color: #05604e; }
+  td.no { background: #f8e3d9; color: #893719; }
+  td:hover { outline: 2px solid #233d38; outline-offset: -2px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 590px) {
+    main { width: calc(100% - 20px); margin-top: 20px; }
+    .card { padding: 13px; }
+    .filters { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>IP 连接矩阵</h1>
+    <p>纵轴为源 IP，横轴为目标 IP。匹配多条关系时，以优先级最高的规则为准。</p>
+  </header>
+  <section class="card filters" aria-label="选择 tag">
+    <label>搜索 tag<input id="filter" type="search" placeholder="应用名或区域"></label>
+    <label>应用 · 源区域 → 目标区域<select id="tag"></select></label>
+  </section>
+  <p id="empty" class="card" hidden></p>
+  <section id="overview" class="card">
+    <div class="heading">
+      <h2>矩阵总览</h2>
+      <div class="legend" aria-label="图例">
+        <span><i style="background:var(--include)"></i>保留</span>
+        <span><i style="background:var(--exclude)"></i>扣除</span>
+        <span><i style="background:var(--empty)"></i>无匹配</span>
+      </div>
+    </div>
+    <p id="totals" class="muted"></p>
+    <div class="layout">
+      <div class="axis axis-y">源 IP</div>
+      <canvas id="matrix" aria-label="连接矩阵总览。点击区域可查看具体 IP。" role="img"></canvas>
+      <div class="axis axis-x">目标 IP</div>
+    </div>
+    <p id="overviewStatus" class="status muted"></p>
+  </section>
+  <section id="detail" class="card">
+    <div class="heading"><h2>IP 对明细</h2></div>
+    <div class="controls">
+      <span><button id="rowPrev" aria-label="上一组源 IP">‹</button><span id="rowRange"></span><button id="rowNext" aria-label="下一组源 IP">›</button></span>
+      <span><button id="colPrev" aria-label="上一组目标 IP">‹</button><span id="colRange"></span><button id="colNext" aria-label="下一组目标 IP">›</button></span>
+    </div>
+    <div class="scroll"><table id="detailTable" aria-label="精确的 IP 对状态"></table></div>
+    <p id="detailStatus" class="status muted" aria-live="polite">指向单元格可查看匹配优先级。</p>
+  </section>
+</main>
+<script id="matrix-data" type="application/json">{"clusters":[["10.0.3.10"],["10.1.3.20"],["10.0.1.10","10.0.2.10","10.0.3.10"],["10.1.1.20","10.1.2.20","10.1.3.20"]],"series":[{"tag":["monitoring","1","2"],"rules":[[0,1,true,"1000"]]},{"tag":["remote-workstation","1","2"],"rules":[[2,3,true,"1001"],[0,1,false,"1002"]]}]}</script>
+<script>
+  "use strict";
+  const {clusters, series} = JSON.parse(document.getElementById("matrix-data").textContent);
+  const byId = (id) => document.getElementById(id);
+  const canvas = byId("matrix");
+  const context = canvas.getContext("2d");
+  const tagSelect = byId("tag");
+  const number = new Intl.NumberFormat("zh-CN");
+  const order = new Intl.Collator("en", {numeric: true});
+  const PAGE_ROWS = 14, PAGE_COLS = 10, MAX_BINS = 90;
+  const names = series.map(({tag: [app, from, to]}) =>
+    (app || "空应用标签") + " · " + from + " → " + to);
+  let model, rowOffset = 0, colOffset = 0;
+  let selected = -1;
+  series.forEach((item, index) => {
+    if (selected < 0 || item.rules.length > series[selected].rules.length) selected = index;
+  });
+
+  function filterTags() {
+    const query = byId("filter").value.trim().toLocaleLowerCase();
+    const options = document.createDocumentFragment();
+    let first = -1, keepSelection = false;
+    names.forEach((name, index) => {
+      if (!name.toLocaleLowerCase().includes(query)) return;
+      if (first < 0) first = index;
+      if (index === selected) keepSelection = true;
+      options.append(new Option(name, index));
+    });
+    tagSelect.replaceChildren(options);
+    tagSelect.disabled = first < 0;
+    if (first < 0) {
+      byId("empty").textContent = series.length ? "找不到匹配的 tag。" : "结果文件中没有关系。";
+      byId("empty").hidden = false;
+      byId("overview").hidden = byId("detail").hidden = true;
+      return;
+    }
+    tagSelect.value = keepSelection ? selected : first;
+    changeTag();
+  }
+
+  function makeModel({rules}) {
+    const sourceIps = new Set(), targetIps = new Set();
+    for (const [source, target] of rules) {
+      clusters[source].forEach(ip => sourceIps.add(ip));
+      clusters[target].forEach(ip => targetIps.add(ip));
+    }
+    const sources = [...sourceIps].sort(order.compare);
+    const targets = [...targetIps].sort(order.compare);
+    const sourceIndex = new Map(sources.map((ip, i) => [ip, i]));
+    const targetIndex = new Map(targets.map((ip, i) => [ip, i]));
+    const indexedClusters = [new Map(), new Map()];
+    function indices(cluster, index, cache) {
+      if (!cache.has(cluster)) cache.set(cluster, clusters[cluster].map(ip => index.get(ip)));
+      return cache.get(cluster);
+    }
+    const rows = sources.map(() => new Map());
+    // Java sorts by priority. A later match replaces the earlier decision for the same pair.
+    rules.forEach(([source, target], ruleIndex) => {
+      const sourceRows = indices(source, sourceIndex, indexedClusters[0]);
+      const targetCols = indices(target, targetIndex, indexedClusters[1]);
+      for (const row of sourceRows) {
+        for (const col of targetCols) rows[row].set(col, ruleIndex);
+      }
+    });
+    const rowSpan = Math.ceil(sources.length / MAX_BINS), colSpan = Math.ceil(targets.length / MAX_BINS);
+    const rowBins = Math.ceil(sources.length / rowSpan), colBins = Math.ceil(targets.length / colSpan);
+    const totalBins = rowBins * colBins;
+    const included = new Uint32Array(totalBins), excluded = new Uint32Array(totalBins);
+    let includedTotal = 0, excludedTotal = 0;
+    rows.forEach((row, y) => {
+      const rowBin = Math.floor(y / rowSpan);
+      for (const [x, index] of row) {
+        const bin = rowBin * colBins + Math.floor(x / colSpan);
+        if (rules[index][2]) {
+          included[bin]++;
+          includedTotal++;
+        } else {
+          excluded[bin]++;
+          excludedTotal++;
+        }
+      }
+    });
+    return {rules, sources, targets, rows, rowSpan, colSpan, rowBins, colBins, included, excluded,
+      includedTotal, excludedTotal};
+  }
+
+  function changeTag() {
+    selected = Number(tagSelect.value);
+    byId("empty").hidden = true;
+    byId("overview").hidden = byId("detail").hidden = false;
+    model = makeModel(series[selected]);
+    rowOffset = colOffset = 0;
+    const {sources, targets, includedTotal, excludedTotal} = model;
+    byId("totals").textContent = number.format(sources.length) + " 个源 IP · "
+      + number.format(targets.length) + " 个目标 IP · " + number.format(includedTotal) + " 对保留 · "
+      + number.format(excludedTotal) + " 对扣除";
+    byId("overviewStatus").textContent = "指向色块查看数量，点击查看对应的 IP 对。颜色越深，对应状态的密度越高。";
+    draw();
+    showDetails();
+  }
+
+  function bounds(y, x) {
+    const {rowSpan, colSpan, sources, targets} = model;
+    return [y * rowSpan, Math.min((y + 1) * rowSpan, sources.length),
+      x * colSpan, Math.min((x + 1) * colSpan, targets.length)];
+  }
+
+  function draw() {
+    if (!model || byId("overview").hidden) return;
+    const {rowBins, colBins, included, excluded, rowSpan, colSpan} = model;
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = Math.round(canvas.clientWidth * scale);
+    canvas.height = Math.round(canvas.clientHeight * scale);
+    const width = canvas.width / colBins, height = canvas.height / rowBins;
+    context.fillStyle = "#edf1f0";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    for (let y = 0; y < rowBins; y++) {
+      for (let x = 0; x < colBins; x++) {
+        const bin = y * colBins + x, yes = included[bin], no = excluded[bin];
+        const [r0, r1, c0, c1] = bounds(y, x);
+        const capacity = (r1 - r0) * (c1 - c0);
+        const gap = width >= 9 && height >= 9 ? 1 : 0;
+        const split = yes && no ? Math.round(width * yes / (yes + no)) : yes ? width : 0;
+        const intensity = (count) => .19 + .81 * Math.log1p(count) / Math.log1p(capacity);
+        if (yes) {
+          context.fillStyle = "rgba(8,121,99," + intensity(yes) + ")";
+          context.fillRect(x * width + gap, y * height + gap, Math.max(1, split - 2 * gap), height - 2 * gap);
+        }
+        if (no) {
+          context.fillStyle = "rgba(174,69,37," + intensity(no) + ")";
+          context.fillRect(x * width + split + gap, y * height + gap,
+            Math.max(1, width - split - 2 * gap), height - 2 * gap);
+        }
+        if (gap && !yes && !no) {
+          context.strokeStyle = "#fff";
+          context.strokeRect(x * width, y * height, width, height);
+        }
+      }
+    }
+    context.lineWidth = 1.5 * scale;
+    context.strokeStyle = "#243b35";
+    const left = Math.floor(colOffset / colSpan) * width;
+    const top = Math.floor(rowOffset / rowSpan) * height;
+    const right = Math.ceil(Math.min(colOffset + PAGE_COLS, model.targets.length) / colSpan) * width;
+    const bottom = Math.ceil(Math.min(rowOffset + PAGE_ROWS, model.sources.length) / rowSpan) * height;
+    context.strokeRect(left + 1, top + 1, Math.max(1, right - left - 2), Math.max(1, bottom - top - 2));
+  }
+
+  function parsePointer(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.max(0, Math.min(model.colBins - 1, Math.floor((event.clientX - rect.left) / rect.width * model.colBins)));
+    const y = Math.max(0, Math.min(model.rowBins - 1, Math.floor((event.clientY - rect.top) / rect.height * model.rowBins)));
+    return [y, x];
+  }
+
+  function element(parent, type, text) {
+    const item = document.createElement(type);
+    item.textContent = text;
+    parent.append(item);
+    return item;
+  }
+
+  function showDetails() {
+    const {sources, targets, rules, rows} = model;
+    const rowEnd = Math.min(rowOffset + PAGE_ROWS, sources.length);
+    const colEnd = Math.min(colOffset + PAGE_COLS, targets.length);
+    byId("rowRange").textContent = "源 " + (rowOffset + 1) + "–" + rowEnd + " / " + sources.length;
+    byId("colRange").textContent = "目标 " + (colOffset + 1) + "–" + colEnd + " / " + targets.length;
+    byId("rowPrev").disabled = rowOffset === 0;
+    byId("colPrev").disabled = colOffset === 0;
+    byId("rowNext").disabled = rowEnd === sources.length;
+    byId("colNext").disabled = colEnd === targets.length;
+    const table = byId("detailTable");
+    table.replaceChildren();
+    byId("detailStatus").textContent = "指向单元格可查看匹配优先级。";
+    const header = table.createTHead().insertRow();
+    element(header, "th", "源 / 目标");
+    for (let x = colOffset; x < colEnd; x++) element(header, "th", targets[x]).scope = "col";
+    const body = table.createTBody();
+    for (let y = rowOffset; y < rowEnd; y++) {
+      const tr = body.insertRow();
+      element(tr, "th", sources[y]).scope = "row";
+      for (let x = colOffset; x < colEnd; x++) {
+        const index = rows[y].get(x);
+        const decision = index === undefined ? null : rules[index];
+        const cell = element(tr, "td", decision ? decision[2] ? "+" : "−" : "·");
+        if (decision) cell.className = decision[2] ? "yes" : "no";
+        cell.title = sources[y] + " → " + targets[x] + " · "
+          + (decision ? (decision[2] ? "保留" : "扣除") + " · 优先级 " + decision[3] : "无匹配");
+        cell.setAttribute("aria-label", cell.title);
+      }
+    }
+  }
+
+  canvas.addEventListener("pointermove", (event) => {
+    const [y, x] = parsePointer(event);
+    const [r0, r1, c0, c1] = bounds(y, x);
+    const bin = y * model.colBins + x, yes = model.included[bin], no = model.excluded[bin];
+    const range = (ips, from, to) => from + 1 === to ? ips[from] : ips[from] + " – " + ips[to - 1];
+    byId("overviewStatus").textContent = range(model.sources, r0, r1) + " → "
+      + range(model.targets, c0, c1) + " · 保留 " + number.format(yes) + " · 扣除 " + number.format(no)
+      + " · 无匹配 " + number.format((r1 - r0) * (c1 - c0) - yes - no);
+  });
+  canvas.addEventListener("click", (event) => {
+    const [y, x] = parsePointer(event);
+    const [r0, , c0] = bounds(y, x);
+    rowOffset = r0;
+    colOffset = c0;
+    showDetails();
+    draw();
+  });
+  byId("detailTable").addEventListener("pointerover", (event) => {
+    if (event.target.tagName === "TD") byId("detailStatus").textContent = event.target.title;
+  });
+  for (const [id, rows, delta] of [["rowPrev", true, -PAGE_ROWS], ["rowNext", true, PAGE_ROWS],
+    ["colPrev", false, -PAGE_COLS], ["colNext", false, PAGE_COLS]]) {
+    byId(id).addEventListener("click", () => {
+      if (rows) rowOffset = Math.max(0, rowOffset + delta);
+      else colOffset = Math.max(0, colOffset + delta);
+      showDetails();
+      draw();
+    });
+  }
+  tagSelect.addEventListener("change", changeTag);
+  byId("filter").addEventListener("input", filterTags);
+  new ResizeObserver(draw).observe(canvas);
+  filterTags();
+</script>
+</body>
+</html>

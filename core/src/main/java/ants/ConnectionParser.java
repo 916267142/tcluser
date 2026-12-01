@@ -30,6 +30,17 @@ public final class ConnectionParser {
 
     /** Reads one rule at a time. Empty or whitespace-only IP fields become null. */
     public static void forEachRule(Path path, Consumer<? super Rule> consumer) throws IOException {
+        forEachRecord(path, RULE_COLUMNS, record -> consumer.accept(new Rule(
+                parseIp(record.get("source_ip")),
+                parseIp(record.get("destination_ip")),
+                record.get("destination_app_or_url"),
+                record.get("source_zone_id"),
+                record.get("destination_zone_id")
+        )));
+    }
+
+    static void forEachRecord(Path path, List<String> requiredColumns,
+                              Consumer<? super CSVRecord> consumer) throws IOException {
         try (BufferedReader reader = Files.newBufferedReader(path)) {
             reader.mark(1);
             if (reader.read() != '\uFEFF') {
@@ -37,7 +48,7 @@ public final class ConnectionParser {
             }
 
             try (CSVParser parser = FORMAT.parse(reader)) {
-                List<String> missing = RULE_COLUMNS.stream()
+                List<String> missing = requiredColumns.stream()
                         .filter(column -> !parser.getHeaderNames().contains(column))
                         .toList();
                 if (!missing.isEmpty()) {
@@ -49,14 +60,7 @@ public final class ConnectionParser {
                         throw new IOException(path + ": CSV record " + record.getRecordNumber()
                                 + " has an incorrect number of fields");
                     }
-
-                    consumer.accept(new Rule(
-                            parseIp(record.get("source_ip")),
-                            parseIp(record.get("destination_ip")),
-                            record.get("destination_app_or_url"),
-                            record.get("source_zone_id"),
-                            record.get("destination_zone_id")
-                    ));
+                    consumer.accept(record);
                 }
             }
         }

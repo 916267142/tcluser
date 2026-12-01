@@ -1,0 +1,17 @@
+{
+    "launch": {
+        "version": "0.2.0",
+        "configurations": [
+            {
+                "type": "java",
+                "name": "Run Main (connections.csv)",
+                "request": "launch",
+                "mainClass": "ants.Main",
+                "cwd": "${workspaceFolder}",
+                "args": [
+                    "data/demo-connections.csv"
+                ]
+            }
+        ]
+    }
+}

@@ -1,26 +1,25 @@
 package ants;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.IntSummaryStatistics;
 
 public class Main {
     public static void main(String[] args) throws IOException {
-        Path path = args.length == 0 ? defaultCsvPath() : Path.of(args[0]);
-        IntSummaryStatistics counts = new IntSummaryStatistics();
+        CmdParser.Options options = CmdParser.parse(args, System.out);
+        if (options == null) {
+            return;
+        }
 
-        ConnectionParser.forEachRule(path, rule ->
-                counts.accept(rule.sourceIp() == null || rule.destinationIp() == null ? 1 : 0));
-
-        System.out.printf("Parsed %,d rules. Rules with a blank IP: %,d.%n",
-                counts.getCount(), counts.getSum());
-    }
-
-    private static Path defaultCsvPath() {
-        Path fromRepository = Path.of("data", "connections.csv");
-        return Files.isRegularFile(fromRepository)
-                ? fromRepository
-                : Path.of("..", "data", "connections.csv");
+        IpTopology topology = IpTopology.read(options.connections());
+        ClusterOutput output = new ClusterOutput();
+        for (var entry : topology.edgesByTag().entrySet()) {
+            output.add(entry.getKey(), IpAggregator.aggregate(entry.getValue(),
+                    options.algorithm(), options.ruleCost(), options.exceptionCost()));
+        }
+        output.write(options.result());
+        System.out.println(options.result());
+        if (topology.skippedConnections() > 0) {
+            System.err.printf("Skipped %,d connection records with a blank IP.%n",
+                    topology.skippedConnections());
+        }
     }
 }

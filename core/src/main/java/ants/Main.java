@@ -10,23 +10,15 @@ public class Main {
         }
 
         try (RunStatistics statistics = new RunStatistics()) {
-            IpTopology topology = IpTopology.read(options.connections());
             ClusterOutput output = new ClusterOutput();
-            for (var entry : topology.edgesByTag().entrySet()) {
-                if (options.algorithm() == IpAggregator.Algorithm.HIERARCHICAL) {
-                    var plan = HierarchicalAggregator.aggregate(entry.getValue(), options.thresholds());
-                    output.add(entry.getKey(), plan.includes(), plan.excludes());
-                } else {
-                    output.add(entry.getKey(), IpAggregator.aggregate(entry.getValue(),
-                            options.algorithm(), options.ruleCost(), options.exceptionCost()));
-                }
-            }
+            long skipped = options.algorithm().run(options.connections(), options.ruleCost(),
+                    options.exceptionCost(), options.thresholds(), output::add);
             RunStatistics.Snapshot snapshot = output.write(options.result(), statistics);
             System.out.println(options.result());
             System.out.print(snapshot.format());
-            if (topology.skippedConnections() > 0) {
+            if (skipped > 0) {
                 System.err.printf("Skipped %,d connection records with a blank IP.%n",
-                        topology.skippedConnections());
+                        skipped);
             }
         }
         if (options.draw()) {

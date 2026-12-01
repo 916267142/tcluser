@@ -1,9 +1,0 @@
-kneed==0.8.5
-matplotlib==3.9.2
-networkx==3.3
-numpy==2.1.1
-pandas==2.2.3
-plotly==4.14.3
-pyecharts==2.0.6
-scipy==1.14.1
-tqdm==4.66.5

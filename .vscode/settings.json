@@ -4,19 +4,35 @@
     "configurations": [
       {
         "type": "java",
-        "name": "Run Main (connections.csv)",
+        "name": "带例外的加权集合覆盖 (weighted)",
         "request": "launch",
         "mainClass": "ants.Main",
         "cwd": "${workspaceFolder}",
-        "args": ["data/connections.csv"]
+        "args": ["--algorithm", "weighted", "--input", "data/connections.csv"]
       },
       {
         "type": "java",
-        "name": "Run Main - Hierarchical (connections.csv)",
+        "name": "贪心二部团覆盖 (biclique)",
         "request": "launch",
         "mainClass": "ants.Main",
         "cwd": "${workspaceFolder}",
-        "args": ["hierarchical", "-i", "data/demo.csv", "-d"]
+        "args": ["--algorithm", "biclique", "--input", "data/connections.csv", "--draw"]
+      },
+      {
+        "type": "java",
+        "name": "快速邻域聚合 (fast)",
+        "request": "launch",
+        "mainClass": "ants.Main",
+        "cwd": "${workspaceFolder}",
+        "args": ["--algorithm", "fast", "--input", "data/connections.csv", "--draw"]
+      },
+      {
+        "type": "java",
+        "name": "普通层次聚合 (hierarchical)",
+        "request": "launch",
+        "mainClass": "ants.Main",
+        "cwd": "${workspaceFolder}",
+        "args": ["--algorithm", "hierarchical", "--input", "data/connections.csv", "--draw"]
       }
     ]
   }

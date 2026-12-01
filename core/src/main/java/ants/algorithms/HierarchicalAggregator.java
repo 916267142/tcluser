@@ -1,7 +1,7 @@
-package ants;
+package ants.algorithms;
 
-import ants.IpAggregator.Rectangle;
 import ants.IpTopology.Edge;
+import ants.algorithms.AggregationPlan.Rectangle;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -13,13 +13,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-final class HierarchicalAggregator {
+public final class HierarchicalAggregator {
     private static final int MAX_AUTO_THRESHOLD = 499;
 
-    record Thresholds(int source, int destination) {
-    }
-
-    record Plan(List<Rectangle> includes, List<Rectangle> excludes) {
+    public record Thresholds(int source, int destination) {
     }
 
     private record Partition(int[][] groups, int[] groupOfIp) {
@@ -106,7 +103,7 @@ final class HierarchicalAggregator {
     private HierarchicalAggregator() {
     }
 
-    static Plan aggregate(Set<Edge> edges, Thresholds thresholds) {
+    public static AggregationPlan aggregate(Set<Edge> edges, Thresholds thresholds) {
         Matrix matrix = Matrix.from(edges);
         Hierarchy sources = cluster(matrix.outgoing(), matrix.incoming());
         Hierarchy destinations = cluster(matrix.incoming(), matrix.outgoing());
@@ -270,7 +267,7 @@ final class HierarchicalAggregator {
         return cost;
     }
 
-    private static Plan buildRules(Matrix matrix, Partition sources, Partition destinations) {
+    private static AggregationPlan buildRules(Matrix matrix, Partition sources, Partition destinations) {
         List<List<String>> srcGroups = members(matrix.sources(), sources);
         List<List<String>> dstGroups = members(matrix.destinations(), destinations);
         List<Rectangle> includes = new ArrayList<>();
@@ -298,7 +295,7 @@ final class HierarchicalAggregator {
                 .map(missing -> new Rectangle(List.copyOf(missing.getValue()),
                         missing.getKey().stream().mapToObj(matrix.destinations()::get).toList()))
                 .toList();
-        return new Plan(includes, excludes);
+        return new AggregationPlan(includes, excludes);
     }
 
     private static List<List<String>> members(List<String> ips, Partition partition) {

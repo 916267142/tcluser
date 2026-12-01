@@ -1,8 +1,8 @@
 package ants;
 
-import ants.IpAggregator.Candidate;
-import ants.IpAggregator.Rectangle;
 import ants.IpTopology.Tag;
+import ants.algorithms.AggregationPlan;
+import ants.algorithms.AggregationPlan.Rectangle;
 
 import org.apache.commons.csv.CSVFormat;
 
@@ -16,9 +16,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
-import java.util.TreeSet;
 
 final class ClusterOutput {
     private static final long FIRST_PRIORITY = 1000;
@@ -29,29 +26,13 @@ final class ClusterOutput {
     private record Relation(String source, String destination, boolean include, String tags) {
     }
 
-    void add(Tag tag, List<Candidate> candidates) {
-        Map<String, Set<String>> missingBySource = new TreeMap<>();
-        for (Candidate candidate : candidates) {
-            candidate.exceptions().forEach(edge -> missingBySource
-                    .computeIfAbsent(edge.source(), ignored -> new TreeSet<>()).add(edge.destination()));
-        }
-
-        // Sources with the same excluded destinations can share one negative relation.
-        Map<List<String>, List<String>> sourcesByMissing = new LinkedHashMap<>();
-        missingBySource.forEach((source, destinations) -> sourcesByMissing
-                .computeIfAbsent(List.copyOf(destinations), ignored -> new ArrayList<>()).add(source));
-        List<Rectangle> excludes = sourcesByMissing.entrySet().stream()
-                .map(entry -> new Rectangle(entry.getValue(), entry.getKey())).toList();
-        add(tag, candidates.stream().map(Candidate::rectangle).toList(), excludes);
-    }
-
-    void add(Tag tag, List<Rectangle> includes, List<Rectangle> excludes) {
+    void add(Tag tag, AggregationPlan plan) {
         String tags = CSVFormat.RFC4180.format(tag.app(), tag.sourceZone(), tag.destinationZone());
-        for (Rectangle rectangle : includes) {
+        for (Rectangle rectangle : plan.includes()) {
             relations.add(new Relation(cluster(rectangle.sources()), cluster(rectangle.destinations()), true, tags));
         }
         // Exceptions follow positive rules so they have higher priority for the same tag.
-        for (Rectangle rectangle : excludes) {
+        for (Rectangle rectangle : plan.excludes()) {
             relations.add(new Relation(cluster(rectangle.sources()), cluster(rectangle.destinations()), false, tags));
         }
     }
@@ -89,7 +70,7 @@ final class ClusterOutput {
         out.write("Cluster:");
         out.newLine();
         for (var cluster : clusters.entrySet()) {
-            out.write("%s : {%s}".formatted(cluster.getValue(), String.join(", ", cluster.getKey())));
+            out.write(cluster.getValue() + " : {" + String.join(", ", cluster.getKey()) + "}");
             out.newLine();
         }
         out.newLine();
@@ -97,8 +78,8 @@ final class ClusterOutput {
         out.newLine();
         long priority = FIRST_PRIORITY;
         for (Relation relation : relations) {
-            out.write("%s -> %s, %s, %d, %s".formatted(relation.source(), relation.destination(),
-                    relation.include() ? "+" : "-", priority++, relation.tags()));
+            out.write(relation.source() + " -> " + relation.destination()
+                    + (relation.include() ? ", +, " : ", -, ") + priority++ + ", " + relation.tags());
             out.newLine();
         }
     }

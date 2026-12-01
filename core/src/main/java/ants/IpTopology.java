@@ -8,17 +8,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-record IpTopology(Map<Tag, Set<Edge>> edgesByTag, long skippedConnections) {
-    record Tag(String app, String sourceZone, String destinationZone) {
-        private static final Comparator<Tag> ORDER = Comparator.comparing(Tag::app)
+public record IpTopology(Map<IpTopology.Tag, Set<IpTopology.Edge>> edgesByTag, long skippedConnections) {
+    public record Tag(String app, String sourceZone, String destinationZone) {
+        public static final Comparator<Tag> ORDER = Comparator.comparing(Tag::app)
                 .thenComparing(Tag::sourceZone)
                 .thenComparing(Tag::destinationZone);
     }
 
-    record Edge(String source, String destination) {
+    public record Edge(String source, String destination) {
     }
 
-    static IpTopology read(Path connections) throws IOException {
+    public static IpTopology read(Path connections) throws IOException {
         Map<Tag, Set<Edge>> edges = new TreeMap<>(Tag.ORDER);
         long[] skipped = {0};
         ConnectionParser.forEachRule(connections, rule -> {
